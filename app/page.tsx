@@ -1,65 +1,100 @@
-import Image from "next/image";
+'use client';
+
+import { useState, useMemo } from 'react';
+import { COURSES } from '@/data/courses';
+import { useScores } from '@/hooks/useScores';
+import FilterBar from '@/components/FilterBar';
+import CourseCard from '@/components/CourseCard';
+import CourseModal from '@/components/CourseModal';
+import type { FilterType } from '@/types';
 
 export default function Home() {
+  const [filter, setFilter] = useState<FilterType>('all');
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const { scores, addScore, deleteScore, bestScore } = useScores();
+
+  const filtered = useMemo(
+    () => (filter === 'all' ? COURSES : COURSES.filter((c) => c.level === filter)),
+    [filter],
+  );
+
+  const selectedCourse = selectedId !== null ? COURSES.find((c) => c.id === selectedId) ?? null : null;
+
+  // Global stats
+  const totalRounds = Object.values(scores).reduce((s, a) => s + (a?.length ?? 0), 0);
+  const playedCount = COURSES.filter((c) => bestScore(c.id) !== null).length;
+  const allBests = COURSES.map((c) => {
+    const b = bestScore(c.id);
+    return b !== null ? b - c.par : null;
+  }).filter((v): v is number => v !== null);
+  const overallBest = allBests.length ? Math.min(...allBests) : null;
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <>
+      {/* Header */}
+      <header
+        className="text-white px-6 py-9 text-center"
+        style={{ background: 'linear-gradient(135deg, #0a2e1a 0%, #0d6b38 55%, #11a850 100%)' }}
+      >
+        <h1 className="text-3xl font-extrabold tracking-tight mb-1">
+          🥏 Keski-Suomen Frisbeegolf-radat
+        </h1>
+        <p className="opacity-85 text-sm">Vaikeimmasta helpompaan — kirjaa omat tuloksesi</p>
+
+        {/* Stats chips */}
+        <div className="flex flex-wrap justify-center gap-2 mt-4">
+          <Chip>🏃 {playedCount} / {COURSES.length} rataa pelattu</Chip>
+          <Chip>📋 {totalRounds} kierrosta yhteensä</Chip>
+          {overallBest !== null ? (
+            <Chip>🏅 Paras: {overallBest > 0 ? '+' : ''}{overallBest === 0 ? 'E' : overallBest}</Chip>
+          ) : (
+            <Chip>🎯 Ei vielä tuloksia – aloita pelaaminen!</Chip>
+          )}
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
+      </header>
+
+      {/* Controls */}
+      <div className="max-w-5xl mx-auto px-5 mt-6 mb-1">
+        <FilterBar current={filter} onChange={setFilter} />
+      </div>
+
+      {/* Course grid */}
+      <main className="max-w-5xl mx-auto px-5 py-5 pb-16">
+        {filtered.length === 0 ? (
+          <p className="text-center text-gray-400 py-16">Ei ratoja valitulla suodattimella.</p>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {filtered.map((course, i) => (
+              <CourseCard
+                key={course.id}
+                course={course}
+                rank={i + 1}
+                best={bestScore(course.id)}
+                onClick={() => setSelectedId(course.id)}
+              />
+            ))}
+          </div>
+        )}
       </main>
-    </div>
+
+      {/* Modal */}
+      {selectedCourse && (
+        <CourseModal
+          course={selectedCourse}
+          courseScores={scores[selectedCourse.id] ?? []}
+          onAddScore={(throws, date) => addScore(selectedCourse.id, throws, date)}
+          onDeleteScore={(id) => deleteScore(selectedCourse.id, id)}
+          onClose={() => setSelectedId(null)}
+        />
+      )}
+    </>
+  );
+}
+
+function Chip({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="bg-white/20 border border-white/30 text-white text-xs font-semibold px-3 py-1.5 rounded-full">
+      {children}
+    </span>
   );
 }
